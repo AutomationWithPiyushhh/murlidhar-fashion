@@ -2,11 +2,14 @@
 'use strict';
 
 const OrdersPage = (() => {
+  let currentStatusFilter = '';
+
   async function render(container) {
     container.innerHTML = `<div class="loading-state"><div class="spinner"></div> Loading...</div>`;
     try {
+      const query = currentStatusFilter ? `/orders?status=${encodeURIComponent(currentStatusFilter)}` : '/orders';
       const [orders, parties, designs] = await Promise.all([
-        API.get('/orders'),
+        API.get(query),
         API.get('/parties'),
         API.get('/designs'),
       ]);
@@ -18,31 +21,116 @@ const OrdersPage = (() => {
           <td>${o.design_name}</td>
           <td>${o.quantity_pieces} pcs${o.than_received ? ` (${o.than_received} than)` : ''}</td>
           <td>₹${Number(o.rate_per_1000).toFixed(2)}/1k</td>
+          <td><strong>${Number(o.total_stitches || 0).toLocaleString()}</strong></td>
           <td><span class="badge badge-${o.status}">${o.status.replace('_', ' ')}</span></td>
           <td>${o.due_date || '—'}</td>
+          <td><button class="btn btn-sm btn-outline view-order-btn" data-id="${o.id}">Details</button></td>
         </tr>
       `).join('');
 
       container.innerHTML = `
         <div class="page-header">
           <h1 class="page-heading">📦 Orders</h1>
-          <button class="btn btn-primary" id="add-order-btn">➕ New Order</button>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <select id="order-status-filter" style="min-height:40px;">
+              <option value="" ${currentStatusFilter === '' ? 'selected' : ''}>All Statuses</option>
+              <option value="received" ${currentStatusFilter === 'received' ? 'selected' : ''}>Received</option>
+              <option value="in_production" ${currentStatusFilter === 'in_production' ? 'selected' : ''}>In Production</option>
+              <option value="completed" ${currentStatusFilter === 'completed' ? 'selected' : ''}>Completed</option>
+              <option value="billed" ${currentStatusFilter === 'billed' ? 'selected' : ''}>Billed</option>
+              <option value="paid" ${currentStatusFilter === 'paid' ? 'selected' : ''}>Paid</option>
+            </select>
+            <button class="btn btn-primary" id="add-order-btn">➕ New Order</button>
+          </div>
         </div>
         <div class="card">
           <div class="table-wrap">
             <table>
-              <thead><tr><th>#</th><th>Party</th><th>Design</th><th>Qty</th><th>Rate</th><th>Status</th><th>Due</th></tr></thead>
-              <tbody>${rows || '<tr><td colspan="7" style="text-align:center">No orders found</td></tr>'}</tbody>
+              <thead><tr><th>#</th><th>Party</th><th>Design</th><th>Qty</th><th>Rate</th><th>Stitches Done</th><th>Status</th><th>Due</th><th>Action</th></tr></thead>
+              <tbody>${rows || '<tr><td colspan="9" style="text-align:center">No orders found</td></tr>'}</tbody>
             </table>
           </div>
         </div>
       `;
 
+      document.getElementById('order-status-filter')?.addEventListener('change', (e) => {
+        currentStatusFilter = e.target.value;
+        render(container);
+      });
+
       document.getElementById('add-order-btn')?.addEventListener('click', () => {
         showNewOrderModal(parties, designs, () => render(container));
       });
+
+      container.querySelectorAll('.view-order-btn').forEach(btn => {
+        btn.addEventListener('click', () => showOrderDetailModal(btn.dataset.id, () => render(container)));
+      });
     } catch (err) {
       container.innerHTML = `<div class="card"><p class="error-msg">${err.message}</p></div>`;
+    }
+  }
+
+  async function showOrderDetailModal(orderId, onUpdated) {
+    const modal = document.createElement('div');
+    modal.className = 'modal-backdrop open';
+    modal.innerHTML = `<div class="modal"><div class="loading-state"><div class="spinner"></div> Loading order...</div></div>`;
+    document.body.appendChild(modal);
+    modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+
+    try {
+      const [order, summary] = await Promise.all([
+        API.get(`/orders/${orderId}`),
+        API.get(`/orders/${orderId}/production-summary`),
+      ]);
+
+      const machineRows = (summary.by_machine || []).map(m => `
+        <tr><td>${m.machine_name}</td><td>${m.entries}</td><td>${Number(m.stitches).toLocaleString()}</td></tr>
+      `).join('');
+
+      const statuses = ['received', 'in_production', 'completed', 'billed', 'paid'];
+      const statusBtns = statuses.map(s => `
+        <button type="button" class="btn btn-sm ${order.status === s ? 'btn-primary' : 'btn-outline'} status-change-btn" data-status="${s}">
+          ${s.replace('_', ' ')}
+        </button>
+      `).join('');
+
+      modal.querySelector('.modal').innerHTML = `
+        <div class="modal-title">Order #${order.id} — ${order.design_name} <button class="modal-close">✕</button></div>
+        <div style="margin-bottom:12px;">
+          <div><strong>Party:</strong> ${order.party_name}</div>
+          <div><strong>Qty:</strong> ${order.quantity_pieces} pcs (${order.than_received} than)</div>
+          <div><strong>Rate:</strong> ₹${Number(order.rate_per_1000).toFixed(2)} / 1000 stitches</div>
+          <div><strong>Thread Charge:</strong> ₹${Number(order.thread_charge || 0).toFixed(2)}</div>
+          <div><strong>Total Stitches Done:</strong> <strong>${Number(summary.total_stitches || 0).toLocaleString()}</strong></div>
+        </div>
+        <div style="margin-bottom:14px;">
+          <label style="display:block;font-weight:600;margin-bottom:6px;">Change Status:</label>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">${statusBtns}</div>
+        </div>
+        <div class="card-title" style="font-size:15px;">Production by Machine</div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Machine</th><th>Entries</th><th>Stitches</th></tr></thead>
+            <tbody>${machineRows || '<tr><td colspan="3" style="text-align:center">No production entries yet</td></tr>'}</tbody>
+          </table>
+        </div>
+      `;
+
+      modal.querySelector('.modal-close').addEventListener('click', () => modal.remove());
+      modal.querySelectorAll('.status-change-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          try {
+            await API.put(`/orders/${order.id}/status`, { status: btn.dataset.status });
+            Toast.show(`Order #${order.id} marked ${btn.dataset.status.replace('_', ' ')}`);
+            modal.remove();
+            onUpdated();
+          } catch (err) {
+            Toast.show(err.message);
+          }
+        });
+      });
+    } catch (err) {
+      modal.querySelector('.modal').innerHTML = `<p class="error-msg">${err.message}</p>`;
     }
   }
 
@@ -101,7 +189,6 @@ const OrdersPage = (() => {
     modal.querySelector('.modal-close').addEventListener('click', () => modal.remove());
     modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
 
-    // Auto-fill default rate from selected design
     modal.querySelector('#order-design-select')?.addEventListener('change', (e) => {
       const opt = e.target.selectedOptions[0];
       if (opt && opt.dataset.rate) {
