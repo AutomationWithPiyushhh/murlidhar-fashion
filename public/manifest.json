@@ -1,0 +1,39 @@
+{
+  "name": "Murlidhar Fashion",
+  "short_name": "MF Factory",
+  "description": "Factory management system for Murlidhar Fashion embroidery production",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1565C0",
+  "theme_color": "#1565C0",
+  "orientation": "portrait-primary",
+  "scope": "/",
+  "lang": "en",
+  "categories": ["business", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Production Entry",
+      "url": "/production",
+      "description": "Log new production entry"
+    },
+    {
+      "name": "Dashboard",
+      "url": "/dashboard",
+      "description": "View factory dashboard"
+    }
+  ]
+}

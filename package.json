@@ -1,0 +1,32 @@
+{
+  "name": "murlidhar-fashion",
+  "version": "1.0.0",
+  "description": "Factory management app for Murlidhar Fashion - embroidery production tracking",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "seed": "node src/db/seed.js"
+  },
+  "keywords": ["factory", "embroidery", "production"],
+  "author": "Murlidhar Fashion",
+  "license": "UNLICENSED",
+  "private": true,
+  "dependencies": {
+    "express": "^4.18.2",
+    "better-sqlite3": "^13.2.0",
+    "bcryptjs": "^2.4.3",
+    "jsonwebtoken": "^9.0.2",
+    "dotenv": "^16.4.5",
+    "multer": "^1.4.5-lts.1",
+    "pdfkit": "^0.15.0",
+    "node-telegram-bot-api": "^0.66.0",
+    "cors": "^2.8.5",
+    "helmet": "^7.1.0",
+    "express-rate-limit": "^7.2.0",
+    "node-cron": "^3.0.3",
+    "uuid": "^9.0.1",
+    "csv-parser": "^3.0.0",
+    "xlsx": "^0.18.5"
+  }
+}

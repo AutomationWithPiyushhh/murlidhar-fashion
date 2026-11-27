@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="description" content="Murlidhar Fashion - Factory Management System">
+  <meta name="theme-color" content="#1565C0">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="MF Factory">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/css/app.css">
+  <title>Murlidhar Fashion</title>
+</head>
+<body>
+  <!-- Loading splash -->
+  <div id="app-loading" style="display:flex;align-items:center;justify-content:center;min-height:100vh;background:#1565C0;color:#fff;flex-direction:column;gap:16px;">
+    <div style="font-size:48px;">🧵</div>
+    <div style="font-size:22px;font-weight:700;">Murlidhar Fashion</div>
+    <div style="font-size:14px;opacity:0.7;">Loading...</div>
+  </div>
+
+  <!-- Login page -->
+  <div id="page-login" class="page" style="display:none;">
+    <div class="login-container">
+      <div class="login-logo">🧵</div>
+      <h1 class="login-title">Murlidhar Fashion</h1>
+      <p class="login-subtitle">Factory Management System</p>
+      <form id="login-form" class="login-form">
+        <div class="form-group">
+          <label for="login-username">Username</label>
+          <input type="text" id="login-username" name="username" autocomplete="username"
+            placeholder="Enter username" required class="input-large">
+        </div>
+        <div class="form-group">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" name="password" autocomplete="current-password"
+            placeholder="Enter password" required class="input-large">
+        </div>
+        <div id="login-error" class="error-msg" style="display:none;"></div>
+        <button type="submit" class="btn btn-primary btn-large btn-full" id="login-btn">
+          Login
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main app shell (shown after login) -->
+  <div id="app-shell" style="display:none;">
+    <!-- Top navbar -->
+    <nav class="navbar">
+      <button class="nav-menu-btn" id="menu-toggle" aria-label="Open menu">☰</button>
+      <span class="nav-title" id="nav-title">Dashboard</span>
+      <div class="nav-actions">
+        <span class="nav-user" id="nav-user-name"></span>
+        <button class="btn btn-sm btn-outline" id="logout-btn">Logout</button>
+      </div>
+    </nav>
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <span class="sidebar-logo">🧵</span>
+        <span class="sidebar-brand">MF Factory</span>
+        <button class="sidebar-close" id="sidebar-close" aria-label="Close menu">✕</button>
+      </div>
+      <nav class="sidebar-nav" id="sidebar-nav">
+        <!-- Populated by JS based on role -->
+      </nav>
+    </aside>
+    <div class="sidebar-overlay" id="sidebar-overlay"></div>
+
+    <!-- Main content area -->
+    <main class="main-content" id="main-content">
+      <!-- Pages injected here by router -->
+    </main>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/pages/login.js"></script>
+  <script src="/js/pages/dashboard.js"></script>
+  <script src="/js/pages/machines.js"></script>
+  <script src="/js/pages/designs.js"></script>
+  <script src="/js/pages/parties.js"></script>
+  <script src="/js/pages/orders.js"></script>
+  <script src="/js/pages/production.js"></script>
+  <script src="/js/pages/billing.js"></script>
+  <script src="/js/pages/payments.js"></script>
+  <script src="/js/pages/staff.js"></script>
+  <script src="/js/pages/attendance.js"></script>
+  <script src="/js/pages/expenses.js"></script>
+  <script src="/js/pages/import.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
