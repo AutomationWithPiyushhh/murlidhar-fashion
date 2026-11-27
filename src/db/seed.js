@@ -131,8 +131,9 @@ function seed() {
     { key: 'factory_address',      value: 'Surat, Gujarat' },
     { key: 'factory_gstin',        value: '' },
     { key: 'hsn_code',             value: '9988' },
-    { key: 'attendance_day_time',  value: '08:00' },
-    { key: 'attendance_night_time', value: '20:00' },
+    { key: 'attendance_day_time',  value: '09:00' },
+    { key: 'attendance_night_time', value: '21:00' },
+    { key: 'sample_approval_reminder_hours', value: '48' },
   ];
 
   const seedSettings = db.transaction(() => {

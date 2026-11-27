@@ -23,6 +23,8 @@ const billingRoutes    = require('./src/routes/billing');
 const paymentsRoutes   = require('./src/routes/payments');
 const staffRoutes      = require('./src/routes/staff');
 const attendanceRoutes = require('./src/routes/attendance');
+const settingsRoutes   = require('./src/routes/settings');
+const leaveRoutes      = require('./src/routes/leave');
 const expensesRoutes   = require('./src/routes/expenses');
 const importRoutes     = require('./src/routes/import');
 const dashboardRoutes  = require('./src/routes/dashboard');
@@ -85,9 +87,21 @@ app.use('/api/billing',    billingRoutes);
 app.use('/api/payments',   paymentsRoutes);
 app.use('/api/staff',      staffRoutes);
 app.use('/api/attendance', attendanceRoutes);
+app.use('/api/settings',   settingsRoutes);
+app.use('/api/leave',      leaveRoutes);
 app.use('/api/expenses',   expensesRoutes);
 app.use('/api/import',     importRoutes);
 app.use('/api/dashboard',  dashboardRoutes);
+
+// --- Telegram webhook endpoint (used in production) ---
+app.post('/api/bot/webhook', (req, res) => {
+  const { getBot } = require('./src/bot/index');
+  const botInstance = getBot();
+  if (botInstance) {
+    botInstance.processUpdate(req.body);
+  }
+  res.sendStatus(200);
+});
 
 // --- Health check ---
 app.get('/api/health', (req, res) => {

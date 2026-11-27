@@ -1,44 +1,51 @@
 'use strict';
-const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const { getDb } = require('../db/init');
+
+const VALID_ROLES = ['operator', 'supervisor', 'thread_cutting', 'admin', 'owner'];
+const VALID_SHIFTS = ['day', 'night'];
 
 function list(req, res) {
   try {
     const db = getDb();
     const rows = db.prepare(
-      'SELECT id, name, role, username, telegram_chat_id, is_active, created_at FROM users ORDER BY name'
+      'SELECT id, name, role, shift, salary, telegram_chat_id, link_code, is_active, created_at FROM staff ORDER BY name'
     ).all();
     res.json(rows);
-  } catch (err) { res.status(500).json({ error: 'Internal server error' }); }
+  } catch (err) {
+    res.status(500).json({ error: 'Internal server error' });
+  }
 }
 
 function get(req, res) {
   try {
     const db = getDb();
-    const user = db.prepare(
-      'SELECT id, name, role, username, telegram_chat_id, is_active, created_at FROM users WHERE id = ?'
+    const row = db.prepare(
+      'SELECT id, name, role, shift, salary, telegram_chat_id, link_code, is_active, created_at FROM staff WHERE id = ?'
     ).get(req.params.id);
-    if (!user) return res.status(404).json({ error: 'Staff not found' });
-    res.json(user);
-  } catch (err) { res.status(500).json({ error: 'Internal server error' }); }
+    if (!row) return res.status(404).json({ error: 'Staff not found' });
+    res.json(row);
+  } catch (err) {
+    res.status(500).json({ error: 'Internal server error' });
+  }
 }
 
 function create(req, res) {
   try {
-    const { name, role, username, password, telegram_chat_id } = req.body;
-    if (!name || !role || !username || !password)
-      return res.status(400).json({ error: 'name, role, username and password are required' });
-    const validRoles = ['owner','admin','supervisor','operator'];
-    if (!validRoles.includes(role))
-      return res.status(400).json({ error: `role must be one of: ${validRoles.join(', ')}` });
+    const { name, role, shift, salary } = req.body;
+    if (!name || !role || !shift) {
+      return res.status(400).json({ error: 'name, role and shift are required' });
+    }
+    if (!VALID_ROLES.includes(role)) {
+      return res.status(400).json({ error: `role must be one of: ${VALID_ROLES.join(', ')}` });
+    }
+    if (!VALID_SHIFTS.includes(shift)) {
+      return res.status(400).json({ error: 'shift must be day or night' });
+    }
     const db = getDb();
-    const existing = db.prepare('SELECT id FROM users WHERE username = ?').get(username);
-    if (existing) return res.status(409).json({ error: 'Username already exists' });
-    const password_hash = bcrypt.hashSync(password, 10);
     const result = db.prepare(
-      `INSERT INTO users (name, role, username, password_hash, telegram_chat_id)
-       VALUES (?, ?, ?, ?, ?)`
-    ).run(name, role, username, password_hash, telegram_chat_id || null);
+      'INSERT INTO staff (name, role, shift, salary, is_active) VALUES (?, ?, ?, ?, 1)'
+    ).run(name.trim(), role, shift, Number(salary) || 0);
     res.status(201).json({ id: result.lastInsertRowid });
   } catch (err) {
     console.error('[Staff] create error:', err);
@@ -48,23 +55,66 @@ function create(req, res) {
 
 function update(req, res) {
   try {
-    const { name, telegram_chat_id, is_active, password } = req.body;
-    const db = getDb();
-    const user = db.prepare('SELECT id FROM users WHERE id = ?').get(req.params.id);
-    if (!user) return res.status(404).json({ error: 'Staff not found' });
-    if (password) {
-      const hash = bcrypt.hashSync(password, 10);
-      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, req.params.id);
+    const { name, role, shift, salary, is_active } = req.body;
+    if (role && !VALID_ROLES.includes(role)) {
+      return res.status(400).json({ error: `role must be one of: ${VALID_ROLES.join(', ')}` });
     }
+    if (shift && !VALID_SHIFTS.includes(shift)) {
+      return res.status(400).json({ error: 'shift must be day or night' });
+    }
+    const db = getDb();
+    const existing = db.prepare('SELECT id FROM staff WHERE id = ?').get(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Staff not found' });
+
     db.prepare(
-      `UPDATE users SET
+      `UPDATE staff SET
         name = COALESCE(?, name),
-        telegram_chat_id = COALESCE(?, telegram_chat_id),
+        role = COALESCE(?, role),
+        shift = COALESCE(?, shift),
+        salary = COALESCE(?, salary),
         is_active = COALESCE(?, is_active)
        WHERE id = ?`
-    ).run(name, telegram_chat_id, is_active != null ? (is_active ? 1 : 0) : null, req.params.id);
+    ).run(
+      name ? name.trim() : null,
+      role || null,
+      shift || null,
+      salary != null ? Number(salary) : null,
+      is_active != null ? (is_active ? 1 : 0) : null,
+      req.params.id
+    );
     res.json({ success: true });
-  } catch (err) { res.status(500).json({ error: 'Internal server error' }); }
+  } catch (err) {
+    console.error('[Staff] update error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
 }
 
-module.exports = { list, get, create, update };
+function generateLinkCode(req, res) {
+  try {
+    const db = getDb();
+    const staff = db.prepare('SELECT id, name, telegram_chat_id FROM staff WHERE id = ?').get(req.params.id);
+    if (!staff) return res.status(404).json({ error: 'Staff not found' });
+
+    const code = 'MF' + crypto.randomBytes(3).toString('hex').toUpperCase();
+    db.prepare('UPDATE staff SET link_code = ? WHERE id = ?').run(code, staff.id);
+    res.json({ staff_id: staff.id, name: staff.name, link_code: code });
+  } catch (err) {
+    console.error('[Staff] generateLinkCode error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+function unlink(req, res) {
+  try {
+    const db = getDb();
+    const staff = db.prepare('SELECT id FROM staff WHERE id = ?').get(req.params.id);
+    if (!staff) return res.status(404).json({ error: 'Staff not found' });
+
+    db.prepare('UPDATE staff SET telegram_chat_id = NULL, link_code = NULL WHERE id = ?').run(staff.id);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+module.exports = { list, get, create, update, generateLinkCode, unlink };
