@@ -6,8 +6,8 @@ const ctrl = require('../controllers/machines');
 const router = Router();
 router.use(verifyToken);
 
-router.get('/',    requireRole('owner','admin','supervisor'), ctrl.list);
-router.get('/:id', requireRole('owner','admin','supervisor'), ctrl.get);
+router.get('/',    requireRole('owner','admin','supervisor','operator'), ctrl.list);
+router.get('/:id', requireRole('owner','admin','supervisor','operator'), ctrl.get);
 router.post('/',   requireRole('owner','admin'), ctrl.create);
 router.put('/:id', requireRole('owner','admin'), ctrl.update);
 
