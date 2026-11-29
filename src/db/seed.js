@@ -148,4 +148,8 @@ function seed() {
   console.log('[Seed] Default password for all users: factory123');
 }
 
-seed();
+if (require.main === module) {
+  seed();
+}
+
+module.exports = { seed };

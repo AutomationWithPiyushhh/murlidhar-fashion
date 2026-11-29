@@ -1,9 +1,16 @@
 'use strict';
 
+const fs = require('fs');
 const path = require('path');
 const Database = require('better-sqlite3');
 
-const DB_PATH = path.join(__dirname, '../../factory.db');
+const DB_PATH = process.env.DATA_DIR
+  ? path.join(process.env.DATA_DIR, 'factory.db')
+  : path.join(__dirname, '../../factory.db');
+
+if (process.env.DATA_DIR && !fs.existsSync(process.env.DATA_DIR)) {
+  fs.mkdirSync(process.env.DATA_DIR, { recursive: true });
+}
 
 let db;
 

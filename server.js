@@ -9,6 +9,8 @@ const helmet  = require('helmet');
 const rateLimit = require('express-rate-limit');
 
 const { initDb } = require('./src/db/init');
+const { seed } = require('./src/db/seed');
+const { UPLOAD_DIR } = require('./src/middleware/upload');
 const { startBot } = require('./src/bot/index');
 
 // --- Route imports ---
@@ -31,10 +33,11 @@ const dashboardRoutes  = require('./src/routes/dashboard');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const UPLOADS_DIR = path.join(__dirname, 'src', 'uploads');
+const UPLOADS_DIR = UPLOAD_DIR;
 
-// Initialize database before starting the server
+// Initialize and seed database (idempotent) before starting the server
 initDb();
+seed();
 
 const app = express();
 

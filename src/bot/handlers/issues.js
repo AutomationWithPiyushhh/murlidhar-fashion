@@ -1,12 +1,9 @@
 'use strict';
 const path = require('path');
-const fs = require('fs');
 const { getDb } = require('../../db/init');
 const { getIstDateTime } = require('./attendance');
 const { operatorMenuKeyboard } = require('./production');
-
-const UPLOAD_DIR = path.join(__dirname, '../../uploads');
-if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+const { UPLOAD_DIR } = require('../../middleware/upload');
 
 function getOperatorUserId(db, staff) {
   const user = db.prepare('SELECT id FROM users WHERE LOWER(name) = LOWER(?) AND is_active = 1').get(staff.name);
