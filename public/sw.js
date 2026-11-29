@@ -1,5 +1,5 @@
 // Service Worker - Murlidhar Fashion Factory App
-const CACHE_NAME = 'mf-factory-v1';
+const CACHE_NAME = 'mf-factory-v3';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -22,17 +22,16 @@ const APP_SHELL = [
   '/manifest.json',
 ];
 
-// Install: cache app shell
+// Install: cache app shell and activate immediately
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      console.log('[SW] Caching app shell');
       return cache.addAll(APP_SHELL);
     }).then(() => self.skipWaiting())
   );
 });
 
-// Activate: clean old caches
+// Activate: clean old caches and claim clients
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
@@ -43,14 +42,12 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Fetch: network-first for API, cache-first for app shell
+// Fetch: network-only for API, network-first (cache fallback) for app shell
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // Skip non-GET and cross-origin
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
 
-  // API requests: network only (don't cache)
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/uploads/')) {
     event.respondWith(fetch(event.request).catch(() =>
       new Response(JSON.stringify({ error: 'Offline' }), {
@@ -60,17 +57,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // App shell: cache-first, fallback to index.html for SPA routing
+  // Network-first for app shell so updates apply immediately, with cache fallback when offline
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).then((response) => {
+    fetch(event.request)
+      .then((response) => {
         if (response.ok) {
           const clone = response.clone();
           caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
         }
         return response;
-      }).catch(() => caches.match('/index.html'));
-    })
+      })
+      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('/index.html')))
   );
 });

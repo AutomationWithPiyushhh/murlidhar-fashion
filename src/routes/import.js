@@ -1,20 +1,28 @@
 'use strict';
 const { Router } = require('express');
+const multer = require('multer');
 const { verifyToken, requireRole } = require('../middleware/auth');
-const { upload, handleUploadError } = require('../middleware/upload');
-const { getDb } = require('../db/init');
+const ctrl = require('../controllers/import');
+
+const uploadSpreadsheet = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => {
+    const name = (file.originalname || '').toLowerCase();
+    if (name.endsWith('.csv') || name.endsWith('.xlsx') || name.endsWith('.xls')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only .csv, .xlsx, or .xls files are allowed'), false);
+    }
+  },
+});
 
 const router = Router();
 router.use(verifyToken);
 
-// POST /api/import/csv-production  - import production entries from CSV
-router.post('/csv-production', requireRole('owner','admin'), upload.single('file'), handleUploadError, (req, res) => {
-  res.json({ message: 'CSV import endpoint ready. Full implementation in Phase 2.' });
-});
-
-// POST /api/import/xlsx-orders - import orders from Excel
-router.post('/xlsx-orders', requireRole('owner','admin'), upload.single('file'), handleUploadError, (req, res) => {
-  res.json({ message: 'XLSX import endpoint ready. Full implementation in Phase 2.' });
-});
+router.post('/parties',  requireRole('owner','admin'), uploadSpreadsheet.single('file'), ctrl.importParties);
+router.post('/designs',  requireRole('owner','admin'), uploadSpreadsheet.single('file'), ctrl.importDesigns);
+router.post('/orders',   requireRole('owner','admin'), uploadSpreadsheet.single('file'), ctrl.importOrders);
+router.post('/payments', requireRole('owner','admin'), uploadSpreadsheet.single('file'), ctrl.importPayments);
 
 module.exports = router;

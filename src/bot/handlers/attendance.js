@@ -37,6 +37,7 @@ async function sendAttendancePrompts(bot, shift, dateOverride) {
     FROM staff s
     LEFT JOIN roster_overrides ro ON ro.staff_id = s.id AND ro.date = ?
     WHERE s.is_active = 1
+      AND LOWER(s.role) != 'owner'
       AND s.telegram_chat_id IS NOT NULL
       AND COALESCE(ro.shift, s.shift) = ?
   `).all(date, shift);

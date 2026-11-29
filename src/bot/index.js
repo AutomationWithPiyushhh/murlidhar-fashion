@@ -3,6 +3,10 @@ const TelegramBot = require('node-telegram-bot-api');
 const cron = require('node-cron');
 const { getDb } = require('../db/init');
 const attendanceHandler = require('./handlers/attendance');
+const productionHandler = require('./handlers/production');
+const issuesHandler = require('./handlers/issues');
+const ownerHandler = require('./handlers/owner');
+const leaveHandler = require('./handlers/leave');
 
 let bot = null;
 let cronJobs = [];
@@ -45,16 +49,40 @@ function linkStaffByCode(chatId, rawCode) {
     'staff_linked',
     JSON.stringify({ staff_id: staff.id, name: staff.name })
   );
-  return { ok: true, staff, message: `✅ Linked! Welcome, *${staff.name}* (${staff.shift} shift).` };
+  return { ok: true, staff, message: `✅ Linked! Welcome, *${staff.name}* (${staff.role}, ${staff.shift} shift).` };
+}
+
+function getMenuForStaff(staff) {
+  const role = String(staff.role || '').toLowerCase();
+  if (role === 'owner') {
+    return {
+      text: `👋 Welcome, *${staff.name}* (Owner)!\n\nOwner commands:\n/today — Today's production\n/machines — Machine status\n/pending — Pending & overdue payments\n/attendance — Today's attendance\n\nOr tap a button below:`,
+      reply_markup: ownerHandler.ownerMenuKeyboard(),
+    };
+  }
+  if (role === 'supervisor') {
+    return {
+      text: `👋 Welcome, *${staff.name}* (Supervisor, ${staff.shift} shift)!\nChoose an action below:`,
+      reply_markup: ownerHandler.supervisorMenuKeyboard(),
+    };
+  }
+  if (role === 'operator') {
+    return {
+      text: `👋 Welcome, *${staff.name}* (${staff.shift} shift)!\nChoose an action below:`,
+      reply_markup: productionHandler.operatorMenuKeyboard(),
+    };
+  }
+  return {
+    text: `👋 Welcome, *${staff.name}* (${staff.role}, ${staff.shift} shift)!\nChoose an action below:`,
+    reply_markup: { inline_keyboard: [[{ text: '🏖️ Request Leave', callback_data: 'menu:leave' }]] },
+  };
 }
 
 function startSchedulers(botInstance) {
-  // Stop any existing jobs
   cronJobs.forEach(j => j.stop());
   cronJobs = [];
 
-  // Every minute: check if current Asia/Kolkata HH:MM matches day or night shift time
-  const promptJob = cron.schedule('* * * * *', async () => {
+  const minuteJob = cron.schedule('* * * * *', async () => {
     try {
       const { date, time } = attendanceHandler.getIstDateTime();
       const dayTime = getSetting('attendance_day_time', '09:00');
@@ -66,12 +94,17 @@ function startSchedulers(botInstance) {
       if (time === nightTime) {
         await attendanceHandler.sendAttendancePrompts(botInstance, 'night', date);
       }
+      if (time === '21:05') {
+        await ownerHandler.sendShiftSummary(botInstance, 'day', date);
+      }
+      if (time === '09:05') {
+        await ownerHandler.sendShiftSummary(botInstance, 'night', date);
+      }
     } catch (err) {
-      console.error('[Bot/Cron] promptJob error:', err.message);
+      console.error('[Bot/Cron] minuteJob error:', err.message);
     }
   });
 
-  // Every 5 minutes: check 30-min reminders and 60-min no_response
   const reminderJob = cron.schedule('*/5 * * * *', async () => {
     try {
       await attendanceHandler.checkAttendanceReminders(botInstance);
@@ -80,7 +113,15 @@ function startSchedulers(botInstance) {
     }
   });
 
-  cronJobs.push(promptJob, reminderJob);
+  const approvalJob = cron.schedule('0 * * * *', async () => {
+    try {
+      await ownerHandler.checkSampleApprovalReminders(botInstance);
+    } catch (err) {
+      console.error('[Bot/Cron] approvalJob error:', err.message);
+    }
+  });
+
+  cronJobs.push(minuteJob, reminderJob, approvalJob);
 }
 
 function startBot() {
@@ -101,47 +142,104 @@ function startBot() {
       bot.setWebHook(webhookUrl).catch(err => console.error('[Bot] setWebHook error:', err.message));
     }
 
-    // Register Step 1 attendance handler
-    attendanceHandler.register(bot);
+    // Owner commands (/today, /machines, /pending, /attendance)
+    ownerHandler.register(bot);
 
-    // /start command
-    bot.onText(/^\/start$/, async (msg) => {
+    // /start and /menu commands
+    bot.onText(/^\/(start|menu)(?:@\w+)?(?:\s|$)/i, async (msg) => {
       const chatId = String(msg.chat.id);
       const db = getDb();
-      const staff = db.prepare('SELECT name, shift FROM staff WHERE telegram_chat_id = ? AND is_active = 1').get(chatId);
-      if (staff) {
-        return bot.sendMessage(chatId, `👋 Welcome back, *${staff.name}* (${staff.shift} shift)!`, { parse_mode: 'Markdown' });
+      const staff = db.prepare('SELECT * FROM staff WHERE telegram_chat_id = ? AND is_active = 1').get(chatId);
+      if (!staff) {
+        return bot.sendMessage(
+          chatId,
+          '👋 Welcome to *Murlidhar Fashion* Factory Bot!\n\nPlease enter your one-time link code from the Admin screen (or send `/link CODE`).',
+          { parse_mode: 'Markdown' }
+        );
       }
-      return bot.sendMessage(
-        chatId,
-        '👋 Welcome to *Murlidhar Fashion* Factory Bot!\n\nPlease enter your one-time link code from the Admin screen (or send `/link CODE`).',
-        { parse_mode: 'Markdown' }
-      );
+      const menu = getMenuForStaff(staff);
+      return bot.sendMessage(chatId, menu.text, {
+        parse_mode: 'Markdown',
+        reply_markup: menu.reply_markup,
+      });
     });
 
     // /link CODE command
     bot.onText(/^\/link\s+(\S+)$/i, async (msg, match) => {
       const chatId = String(msg.chat.id);
       const res = linkStaffByCode(chatId, match[1]);
-      return bot.sendMessage(chatId, res.message, { parse_mode: 'Markdown' });
+      if (!res.ok) return bot.sendMessage(chatId, res.message, { parse_mode: 'Markdown' });
+      const menu = getMenuForStaff(res.staff);
+      return bot.sendMessage(chatId, `${res.message}\n\n${menu.text}`, {
+        parse_mode: 'Markdown',
+        reply_markup: menu.reply_markup,
+      });
     });
 
-    // Plain text: either a link code from an unlinked user, or ignore unlinked users
+    // Central callback_query router
+    bot.on('callback_query', async (query) => {
+      try {
+        const chatId = String(query.message.chat.id);
+        const db = getDb();
+        const staff = db.prepare('SELECT * FROM staff WHERE telegram_chat_id = ? AND is_active = 1').get(chatId);
+        if (!staff) {
+          await bot.answerCallbackQuery(query.id, { text: 'Not linked.' });
+          return;
+        }
+
+        if (await attendanceHandler.handleCallback(bot, query)) return;
+        if (await ownerHandler.handleCallback(bot, query)) return;
+        if (await productionHandler.handleCallback(bot, query, staff)) return;
+        if (await issuesHandler.handleCallback(bot, query, staff)) return;
+        if (await leaveHandler.handleCallback(bot, query, staff)) return;
+      } catch (err) {
+        console.error('[Bot] callback error:', err);
+      }
+    });
+
+    // Central message router (text, unknown commands, & photos)
     bot.on('message', async (msg) => {
-      if (!msg.text || msg.text.startsWith('/')) return;
       const chatId = String(msg.chat.id);
+      const text = (msg.text || '').trim();
       const db = getDb();
-      const staff = db.prepare('SELECT id FROM staff WHERE telegram_chat_id = ? AND is_active = 1').get(chatId);
+      const staff = db.prepare('SELECT * FROM staff WHERE telegram_chat_id = ? AND is_active = 1').get(chatId);
 
       if (!staff) {
-        // Allow linking if they typed their MF... code directly
-        const trimmed = msg.text.trim();
-        if (/^MF[A-Z0-9]{4,10}$/i.test(trimmed)) {
-          const res = linkStaffByCode(chatId, trimmed);
-          return bot.sendMessage(chatId, res.message, { parse_mode: 'Markdown' });
+        if (/^MF[A-Z0-9]{4,10}$/i.test(text)) {
+          const res = linkStaffByCode(chatId, text);
+          if (!res.ok) return bot.sendMessage(chatId, res.message, { parse_mode: 'Markdown' });
+          const menu = getMenuForStaff(res.staff);
+          return bot.sendMessage(chatId, `${res.message}\n\n${menu.text}`, {
+            parse_mode: 'Markdown',
+            reply_markup: menu.reply_markup,
+          });
         }
-        // Safety: ignore messages from unlinked Telegram users
+        return; // Ignore unlinked users
+      }
+
+      // Skip already-handled slash commands
+      if (/^\/(start|menu|link|today|machines|pending|attendance)(?:@\w+)?(?:\s|$)/i.test(text)) {
         return;
+      }
+
+      // Any other slash command -> visible reply
+      if (text.startsWith('/')) {
+        return bot.sendMessage(chatId, '❌ This command is not available for your role.');
+      }
+
+      try {
+        if (await issuesHandler.handleMessage(bot, msg, staff)) return;
+        if (await productionHandler.handleText(bot, msg, staff)) return;
+        if (await leaveHandler.handleText(bot, msg, staff)) return;
+
+        const menu = getMenuForStaff(staff);
+        await bot.sendMessage(
+          chatId,
+          'Please tap a button below:',
+          { reply_markup: menu.reply_markup }
+        );
+      } catch (err) {
+        console.error('[Bot] message error:', err);
       }
     });
 
@@ -149,7 +247,7 @@ function startBot() {
     bot.on('error', (error) => console.error('[Bot] Error:', error.message));
 
     startSchedulers(bot);
-    console.log('[Bot] Telegram attendance bot started in', isProd ? 'webhook' : 'polling', 'mode.');
+    console.log('[Bot] Telegram bot started in', isProd ? 'webhook' : 'polling', 'mode.');
     return bot;
   } catch (err) {
     console.error('[Bot] Failed to start Telegram bot:', err.message);
@@ -161,4 +259,4 @@ function getBot() {
   return bot;
 }
 
-module.exports = { startBot, getBot, linkStaffByCode };
+module.exports = { startBot, getBot, linkStaffByCode, getMenuForStaff };

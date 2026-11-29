@@ -27,12 +27,12 @@
   "shortcuts": [
     {
       "name": "Production Entry",
-      "url": "/production",
+      "url": "/#/production",
       "description": "Log new production entry"
     },
     {
       "name": "Dashboard",
-      "url": "/dashboard",
+      "url": "/#/dashboard",
       "description": "View factory dashboard"
     }
   ]

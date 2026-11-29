@@ -74,7 +74,7 @@ function summary(req, res) {
        FROM staff s
        LEFT JOIN roster_overrides ro ON ro.staff_id = s.id AND ro.date = ?
        LEFT JOIN attendance a ON a.staff_id = s.id AND a.date = ? AND a.shift = COALESCE(ro.shift, s.shift)
-       WHERE s.is_active = 1
+       WHERE s.is_active = 1 AND LOWER(s.role) != 'owner'
        ORDER BY COALESCE(ro.shift, s.shift), s.name`
     ).all(targetDate, targetDate);
     res.json({ date: targetDate, records: rows });
@@ -95,7 +95,7 @@ function dailyReport(req, res) {
        FROM staff s
        LEFT JOIN roster_overrides ro ON ro.staff_id = s.id AND ro.date = ?
        LEFT JOIN attendance a ON a.staff_id = s.id AND a.date = ? AND a.shift = COALESCE(ro.shift, s.shift)
-       WHERE s.is_active = 1
+       WHERE s.is_active = 1 AND LOWER(s.role) != 'owner'
        ORDER BY shift, s.name`
     ).all(targetDate, targetDate);
 
@@ -116,7 +116,7 @@ function monthly(req, res) {
     const month = req.query.month || new Date().toISOString().slice(0, 7); // YYYY-MM
     const likeMonth = `${month}%`;
 
-    const staffList = db.prepare('SELECT id, name, role, shift, salary FROM staff WHERE is_active = 1 ORDER BY name').all();
+    const staffList = db.prepare("SELECT id, name, role, shift, salary FROM staff WHERE is_active = 1 AND LOWER(role) != 'owner' ORDER BY name").all();
     const counts = db.prepare(`
       SELECT staff_id,
              SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) AS present_days,

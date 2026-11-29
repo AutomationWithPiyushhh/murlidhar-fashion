@@ -89,7 +89,7 @@ function getDashboard(req, res) {
     });
 
     // 4. Today's attendance count
-    const totalStaff = db.prepare('SELECT COUNT(*) AS count FROM staff WHERE is_active = 1').get().count;
+    const totalStaff = db.prepare("SELECT COUNT(*) AS count FROM staff WHERE is_active = 1 AND LOWER(role) != 'owner'").get().count;
     const presentToday = db.prepare("SELECT COUNT(*) AS count FROM attendance WHERE date = ? AND status = 'present'").get(today).count;
     const absentToday = db.prepare("SELECT COUNT(*) AS count FROM attendance WHERE date = ? AND status = 'absent'").get(today).count;
     const noResponseToday = db.prepare("SELECT COUNT(*) AS count FROM attendance WHERE date = ? AND status = 'no_response'").get(today).count;
